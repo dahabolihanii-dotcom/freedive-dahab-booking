@@ -3,7 +3,7 @@ import { ErpSelect } from './ui/erp-select';
 import { PhoneNumberInput } from './ui/phone-number-input';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, PosCatalogItem } from '../types';
-import { Search, Plus, X, ShieldCheck, Lock, UserRoundPlus, Pencil } from 'lucide-react';
+import { Search, Plus, X, Check, ShieldCheck, Lock, UserRoundPlus, Pencil } from 'lucide-react';
 import { CustomerInvoiceDraft, CustomerInvoiceDraftPayload } from './CustomerInvoiceDraft';
 import { StudentRegistrationPage } from './StudentRegistrationPage';
 
@@ -41,6 +41,7 @@ interface CustomerRecordUpdate {
   departure_date: string | null;
   needs_accommodation: number;
   needs_airport_transfer: number;
+  transfer_status: Student['transfer_status'] | null;
   flight_number: string | null;
   airline_name: string | null;
   flight_arrival_at: string | null;
@@ -104,6 +105,9 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [isRegisteringStudent, setIsRegisteringStudent] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [inlineSavingId, setInlineSavingId] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<{ studentId: string; message: string } | null>(null);
   const [identityForm, setIdentityForm] = useState({ first_name: '', last_name: '', email: '' });
   const [stayForm, setStayForm] = useState({
     whatsapp: '',
@@ -111,6 +115,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
     departure_date: '',
     needs_accommodation: false,
     needs_airport_transfer: false,
+    transfer_status: 'not_required' as NonNullable<Student['transfer_status']>,
     flight_number: '',
     airline_name: '',
     flight_arrival_at: '',
@@ -209,9 +214,14 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
     }
   };
 
-  const openStudentRecord = (student: Student) => {
-    setFormError(null);
-    setSelectedStudent(student);
+  const openCustomerRowEditor = (student: Student) => {
+    if (editingStudentId === student.id) {
+      setEditingStudentId(null);
+      setInlineError(null);
+      return;
+    }
+    setEditingStudentId(student.id);
+    setInlineError(null);
     setIdentityForm({ first_name: student.first_name, last_name: student.last_name, email: student.email });
     setStayForm({
       whatsapp: student.whatsapp ?? '',
@@ -219,6 +229,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
       departure_date: student.departure_date ?? '',
       needs_accommodation: Boolean(student.needs_accommodation),
       needs_airport_transfer: Boolean(student.needs_airport_transfer),
+      transfer_status: student.transfer_status || (student.needs_airport_transfer ? 'required' : 'not_required'),
       flight_number: student.flight_number ?? '',
       airline_name: student.airline_name ?? '',
       flight_arrival_at: student.flight_arrival_at ?? '',
@@ -229,22 +240,21 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
     });
   };
 
-  const handleStaySave = async () => {
-    if (!selectedStudent) return;
+  const handleStaySave = async (student: Student) => {
     if (!identityForm.first_name.trim() || !identityForm.last_name.trim()) {
-      setFormError('Enter both the customer’s first and last name.');
+      setInlineError({ studentId: student.id, message: 'Enter both the customer’s first and last name.' });
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identityForm.email.trim())) {
-      setFormError('Enter a valid customer email address.');
+      setInlineError({ studentId: student.id, message: 'Enter a valid customer email address.' });
       return;
     }
     if (stayForm.arrival_date && stayForm.departure_date && stayForm.departure_date < stayForm.arrival_date) {
-      setFormError('Check-out date cannot be before the arrival date.');
+      setInlineError({ studentId: student.id, message: 'Check-out date cannot be before the arrival date.' });
       return;
     }
-    setSubmitting(true);
-    setFormError(null);
+    setInlineSavingId(student.id);
+    setInlineError(null);
     try {
       const details: CustomerRecordUpdate = {
         first_name: identityForm.first_name.trim(),
@@ -254,7 +264,8 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
         arrival_date: stayForm.arrival_date || null,
         departure_date: stayForm.departure_date || null,
         needs_accommodation: stayForm.needs_accommodation ? 1 : 0,
-        needs_airport_transfer: stayForm.needs_airport_transfer ? 1 : 0,
+        needs_airport_transfer: ['required', 'arranged'].includes(stayForm.transfer_status) ? 1 : 0,
+        transfer_status: stayForm.transfer_status,
         flight_number: stayForm.flight_number.trim() || null,
         airline_name: stayForm.airline_name.trim() || null,
         flight_arrival_at: stayForm.flight_arrival_at || null,
@@ -263,31 +274,19 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
         assigned_driver: stayForm.assigned_driver.trim() || null,
         notes: stayForm.notes.trim() || null,
       };
-      await onUpdateStay(selectedStudent.id, details);
-      setSelectedStudent({
-        ...selectedStudent,
-        first_name: details.first_name,
-        last_name: details.last_name,
-        email: details.email,
-        whatsapp: details.whatsapp ?? undefined,
-        arrival_date: details.arrival_date ?? undefined,
-        departure_date: details.departure_date ?? undefined,
-        needs_accommodation: details.needs_accommodation,
-        needs_airport_transfer: details.needs_airport_transfer,
-        flight_number: details.flight_number ?? undefined,
-        airline_name: details.airline_name ?? undefined,
-        flight_arrival_at: details.flight_arrival_at ?? undefined,
-        transportation_requirements: details.transportation_requirements ?? undefined,
-        hotel_name: details.hotel_name ?? undefined,
-        assigned_driver: details.assigned_driver ?? undefined,
-        notes: details.notes ?? undefined,
-      });
+      await onUpdateStay(student.id, details);
       await onRefresh();
+      setEditingStudentId(null);
     } catch (err: any) {
-      setFormError(err.message || 'Failed to save the trip details');
+      setInlineError({ studentId: student.id, message: err.message || 'Could not save this customer row.' });
     } finally {
-      setSubmitting(false);
+      setInlineSavingId(null);
     }
+  };
+
+  const openStudentRecord = (student: Student) => {
+    setFormError(null);
+    setSelectedStudent(student);
   };
 
   const firstRow = filteredStudents.length === 0 ? 0 : pageStart + 1;
@@ -397,40 +396,51 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                       const invoiceStartDate = latestInvoice?.items?.find((item) => item.service_start_date)?.service_start_date;
                       const money = (amount: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount || 0);
                       const whatsappStatus = student.whatsapp_status === 'contacted' ? 'contacted' : 'available';
-                      const transferStatus = student.transfer_status || (student.needs_airport_transfer ? 'required' : '');
+                      const isEditing = editingStudentId === student.id;
+                      const transferStatus = isEditing ? stayForm.transfer_status : student.transfer_status || (student.needs_airport_transfer ? 'required' : '');
+                      const needsAccommodation = isEditing ? stayForm.needs_accommodation : Boolean(student.needs_accommodation);
                       const whatsappDigits = (student.whatsapp || '').replace(/\D/g, '');
                       const whatsappNumber = whatsappDigits.startsWith('0') ? `20${whatsappDigits.slice(1)}` : whatsappDigits.startsWith('00') ? whatsappDigits.slice(2) : whatsappDigits;
                       const whatsappColor = whatsappStatus === 'contacted'
                         ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900'
                         : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900';
+                      const rowInputClass = 'min-h-9 w-full min-w-28 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-white';
                       return (
-                        <tr key={student.id} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors">
+                        <tr key={student.id} className={`${isEditing ? 'bg-blue-50/70 dark:bg-blue-950/20' : 'hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50'} transition-colors`}>
                           <td className="sticky left-0 z-[1] bg-white px-2 dark:bg-[#1E293B]">
-                            <button
+                            {isEditing ? <div className="flex flex-col gap-1">
+                              <button type="button" onClick={() => void handleStaySave(student)} disabled={inlineSavingId === student.id} aria-label={`Save customer row for ${student.first_name} ${student.last_name}`} title="Save row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-50"><Check className="h-4 w-4" aria-hidden="true" /></button>
+                              <button type="button" onClick={() => { setEditingStudentId(null); setInlineError(null); }} disabled={inlineSavingId === student.id} aria-label="Cancel customer row editing" title="Cancel editing" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><X className="h-4 w-4" aria-hidden="true" /></button>
+                            </div> : <button
                               type="button"
-                              onClick={() => openStudentRecord(student)}
-                              disabled={!canEditCustomerDetails}
+                              onClick={() => openCustomerRowEditor(student)}
+                              disabled={!canEditCustomerDetails || (editingStudentId !== null && editingStudentId !== student.id)}
                               aria-label={`Edit customer row for ${student.first_name} ${student.last_name}`}
-                              title="Edit customer row"
+                              title={!canEditCustomerDetails ? 'You do not have permission to edit customer rows' : editingStudentId !== null ? 'Save or cancel the row currently being edited first' : 'Edit this row in place'}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-slate-800 dark:hover:text-blue-300"
-                            >
-                              <Pencil className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                            ><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
                           </td>
                           <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">{student.created_at ? formatShortDate(student.created_at.slice(0, 10)) : '—'}</td>
                           <td className="py-3.5 px-4 font-semibold text-[#28334E] dark:text-white">
-                            <button
+                            {isEditing ? <div className="grid min-w-48 gap-1.5">
+                              <label className="sr-only" htmlFor={`customer-first-${student.id}`}>First name</label>
+                              <input id={`customer-first-${student.id}`} maxLength={100} value={identityForm.first_name} onChange={(event) => setIdentityForm({ ...identityForm, first_name: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-last-${student.id}`}>Last name</label>
+                              <input id={`customer-last-${student.id}`} maxLength={100} value={identityForm.last_name} onChange={(event) => setIdentityForm({ ...identityForm, last_name: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-email-${student.id}`}>Email</label>
+                              <input id={`customer-email-${student.id}`} type="email" maxLength={120} value={identityForm.email} onChange={(event) => setIdentityForm({ ...identityForm, email: event.target.value })} className={rowInputClass} />
+                            </div> : <><button
                               type="button"
                               onClick={() => openStudentRecord(student)}
                               className="text-left rtl:text-right hover:text-[#4C8BF5] transition-colors cursor-pointer"
                             >
                               {student.first_name} {student.last_name}
                             </button>
-                            <div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">{student.email}</div>
+                            <div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">{student.email}</div></>}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            <div className={`flex min-w-44 items-center overflow-hidden rounded-full border ${whatsappColor}`}>
-                              {whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label={`Message ${student.first_name} ${student.last_name} on WhatsApp`} title={`Open WhatsApp chat with ${student.whatsapp}`} className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">{student.whatsapp}</a> : <span className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold">No WhatsApp number</span>}
+                            <div className={`flex min-w-44 items-center overflow-hidden rounded-xl border ${whatsappColor}`}>
+                              {isEditing ? <div className="min-w-0 flex-1 p-1"><label className="sr-only" htmlFor={`customer-whatsapp-${student.id}`}>WhatsApp number</label><PhoneNumberInput id={`customer-whatsapp-${student.id}`} value={stayForm.whatsapp} onChange={(value) => setStayForm({ ...stayForm, whatsapp: value })} className="w-full" /></div> : whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label={`Message ${student.first_name} ${student.last_name} on WhatsApp`} title={`Open WhatsApp chat with ${student.whatsapp}`} className="block min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">{student.whatsapp}</a> : <span className="block min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold">No WhatsApp number</span>}
                               <span className="w-10 shrink-0 border-l border-current/15">
                                 <ErpSelect aria-label={`WhatsApp follow-up status for ${student.first_name} ${student.last_name}`} title="Change WhatsApp follow-up status" menuWidth={224} className="!min-h-10 !w-10 !min-w-0 !justify-center !gap-0 !rounded-none !border-0 !bg-transparent !p-0 !text-current !shadow-none hover:!bg-black/5 dark:hover:!bg-white/10" displayValue={<span className="sr-only">WhatsApp follow-up status</span>} value={whatsappStatus} disabled={!canEditCustomerDetails || !student.whatsapp || validationSavingId === student.id} onChange={(event) => void saveValidation(student.id, { whatsapp_status: event.target.value as Student['whatsapp_status'] })}>
                                   <option value="available" data-tone="green">Saved · not contacted</option><option value="contacted" data-tone="blue">Contacted on WhatsApp</option>
@@ -443,13 +453,22 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatShortDate(invoiceStartDate)}</td>
                           <td className="py-3.5 px-4">
-                            {student.needs_accommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(student.arrival_date)} → {formatShortDate(student.departure_date)}</div></> : <span className="text-slate-400">No</span>}
+                            {isEditing && <label className="mb-2 flex min-h-8 items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-200"><input type="checkbox" checked={stayForm.needs_accommodation} onChange={(event) => setStayForm({ ...stayForm, needs_accommodation: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-blue-600 focus-visible:ring-blue-500" />Accommodation required</label>}
+                            {needsAccommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(isEditing ? stayForm.arrival_date : student.arrival_date)} → {formatShortDate(isEditing ? stayForm.departure_date : student.departure_date)}</div></> : !isEditing && <span className="text-slate-400">No</span>}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                            {student.arrival_date || student.departure_date ? <>{formatShortDate(student.arrival_date)}<span className="text-slate-400"> → </span>{formatShortDate(student.departure_date)}</> : '—'}
+                            {isEditing ? <div className="grid min-w-40 gap-1.5"><label className="sr-only" htmlFor={`customer-arrival-${student.id}`}>Arrival date</label><ErpDateTimePicker id={`customer-arrival-${student.id}`} type="date" value={stayForm.arrival_date} onChange={(event) => setStayForm({ ...stayForm, arrival_date: event.target.value })} className={rowInputClass} /><label className="sr-only" htmlFor={`customer-departure-${student.id}`}>Check-out date</label><ErpDateTimePicker id={`customer-departure-${student.id}`} type="date" min={stayForm.arrival_date || undefined} value={stayForm.departure_date} onChange={(event) => setStayForm({ ...stayForm, departure_date: event.target.value })} className={rowInputClass} /></div> : student.arrival_date || student.departure_date ? <>{formatShortDate(student.arrival_date)}<span className="text-slate-400"> → </span>{formatShortDate(student.departure_date)}</> : '—'}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            <div>{[student.flight_number, student.airline_name].filter(Boolean).join(' | ') || '—'}</div><div className="mt-1 text-[10px]">{formatLocalDateTime(student.flight_arrival_at)}</div><div className="mt-1 text-[10px]">{[student.hotel_name, student.assigned_driver].filter(Boolean).join(' | ')}</div><div className="mt-1 text-[10px]">{student.transportation_requirements}</div><div className="mt-1 text-[10px]">{transferStatus==='required'?'Airport transfer':transferStatus==='arranged'?'Transfer arranged':''}</div>
+                            {isEditing ? <div className="grid min-w-52 gap-1.5">
+                              <label className="sr-only" htmlFor={`customer-flight-${student.id}`}>Flight number</label><input id={`customer-flight-${student.id}`} maxLength={50} placeholder="Flight number" value={stayForm.flight_number} onChange={(event) => setStayForm({ ...stayForm, flight_number: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-airline-${student.id}`}>Airline name</label><input id={`customer-airline-${student.id}`} maxLength={100} placeholder="Airline name" value={stayForm.airline_name} onChange={(event) => setStayForm({ ...stayForm, airline_name: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-flight-arrival-${student.id}`}>Flight arrival date and time</label><ErpDateTimePicker id={`customer-flight-arrival-${student.id}`} type="datetime-local" value={stayForm.flight_arrival_at} onChange={(event) => setStayForm({ ...stayForm, flight_arrival_at: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-hotel-${student.id}`}>Hotel or room</label><input id={`customer-hotel-${student.id}`} maxLength={150} placeholder="Hotel / room" value={stayForm.hotel_name} onChange={(event) => setStayForm({ ...stayForm, hotel_name: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-driver-${student.id}`}>Assigned driver</label><input id={`customer-driver-${student.id}`} maxLength={150} placeholder="Assigned driver" value={stayForm.assigned_driver} onChange={(event) => setStayForm({ ...stayForm, assigned_driver: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-transport-notes-${student.id}`}>Transportation requirements</label><textarea id={`customer-transport-notes-${student.id}`} rows={2} maxLength={1000} placeholder="Transportation instructions" value={stayForm.transportation_requirements} onChange={(event) => setStayForm({ ...stayForm, transportation_requirements: event.target.value })} className={rowInputClass} />
+                              <label className="sr-only" htmlFor={`customer-transfer-status-${student.id}`}>Airport transfer status</label><ErpSelect id={`customer-transfer-status-${student.id}`} value={stayForm.transfer_status} onChange={(event) => setStayForm({ ...stayForm, transfer_status: event.target.value as NonNullable<Student['transfer_status']>, needs_airport_transfer: ['required', 'arranged'].includes(event.target.value) })} className={rowInputClass}><option value="not_required">No transfer</option><option value="required">Pickup required</option><option value="arranged">Transfer arranged</option><option value="confirm_later">Confirm later</option></ErpSelect>
+                            </div> : <><div>{[student.flight_number, student.airline_name].filter(Boolean).join(' | ') || '—'}</div><div className="mt-1 text-[10px]">{formatLocalDateTime(student.flight_arrival_at)}</div><div className="mt-1 text-[10px]">{[student.hotel_name, student.assigned_driver].filter(Boolean).join(' | ')}</div><div className="mt-1 text-[10px]">{student.transportation_requirements}</div><div className="mt-1 text-[10px]">{transferStatus==='required'?'Airport transfer':transferStatus==='arranged'?'Transfer arranged':transferStatus==='confirm_later'?'Confirm transfer later':''}</div></>}
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap font-data text-slate-600 dark:text-slate-300">
                             {latestInvoice ? <>
@@ -467,7 +486,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap font-data text-slate-600 dark:text-slate-300">{latestInvoice ? money(Math.max(0, latestInvoice.total_amount - latestInvoice.paid_amount), latestInvoice.currency) : '—'}</td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            <button type="button" onClick={() => openStudentRecord(student)} className="block max-w-[220px] truncate text-left hover:text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" title={student.notes || 'Open customer record'}>{student.notes || '—'}</button>
+                            {isEditing ? <><label className="sr-only" htmlFor={`customer-comments-${student.id}`}>Comments</label><textarea id={`customer-comments-${student.id}`} rows={4} maxLength={4000} placeholder="Comments" value={stayForm.notes} onChange={(event) => setStayForm({ ...stayForm, notes: event.target.value })} className={`${rowInputClass} min-w-48`} />{inlineError?.studentId === student.id && <p role="alert" className="mt-1 max-w-56 whitespace-normal text-[10px] text-rose-600 dark:text-rose-400">{inlineError.message}</p>}</> : <button type="button" onClick={() => openStudentRecord(student)} className="block max-w-[220px] truncate text-left hover:text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" title={student.notes || 'Open customer record'}>{student.notes || '—'}</button>}
                           </td>
                           {/* legacy cells replaced by ordered customer fields */}
                           {false && <>
@@ -646,87 +665,6 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                   <div className="text-lg font-bold text-[#4C8BF5] mt-1 font-mono">
                     {selectedStudent.static_apnea_pb || '—'}
                   </div>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white">Customer details</div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Edit the customer fields shown in this row. Open an invoice number in the row to edit its services, dates, and billing details.
-                  </p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="record-first-name" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">First name</label>
-                    <input id="record-first-name" required maxLength={100} value={identityForm.first_name} onChange={(event) => setIdentityForm({ ...identityForm, first_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-last-name" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Last name</label>
-                    <input id="record-last-name" required maxLength={100} value={identityForm.last_name} onChange={(event) => setIdentityForm({ ...identityForm, last_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="record-email" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Email</label>
-                    <input id="record-email" type="email" required maxLength={120} value={identityForm.email} onChange={(event) => setIdentityForm({ ...identityForm, email: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="record-whatsapp" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">WhatsApp</label>
-                    <PhoneNumberInput id="record-whatsapp" aria-label="WhatsApp number" value={stayForm.whatsapp} onChange={(value) => setStayForm({ ...stayForm, whatsapp: value })} className="w-full" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-arrival" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Arrival</label>
-                    <ErpDateTimePicker id="record-arrival" type="date" value={stayForm.arrival_date} onChange={(event) => setStayForm({ ...stayForm, arrival_date: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-departure" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Check-out</label>
-                    <ErpDateTimePicker id="record-departure" type="date" min={stayForm.arrival_date || undefined} value={stayForm.departure_date} onChange={(event) => setStayForm({ ...stayForm, departure_date: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <label className="flex min-h-11 items-center gap-2 text-slate-700 dark:text-slate-300">
-                    <input type="checkbox" checked={stayForm.needs_accommodation} onChange={(event) => setStayForm({ ...stayForm, needs_accommodation: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5]" />
-                    Accommodation needed
-                  </label>
-                  <div>
-                    <label htmlFor="record-hotel" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Hotel name</label>
-                    <input id="record-hotel" maxLength={150} value={stayForm.hotel_name} onChange={(event) => setStayForm({ ...stayForm, hotel_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-flight-number" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Flight number</label>
-                    <input id="record-flight-number" maxLength={50} value={stayForm.flight_number} onChange={(event) => setStayForm({ ...stayForm, flight_number: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 font-data text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-airline" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Airline name</label>
-                    <input id="record-airline" maxLength={100} value={stayForm.airline_name} onChange={(event) => setStayForm({ ...stayForm, airline_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-flight-arrival" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Flight arrival date and time</label>
-                    <ErpDateTimePicker id="record-flight-arrival" type="datetime-local" value={stayForm.flight_arrival_at} onChange={(event) => setStayForm({ ...stayForm, flight_arrival_at: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="record-driver" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Assigned driver</label>
-                    <input id="record-driver" maxLength={150} value={stayForm.assigned_driver} onChange={(event) => setStayForm({ ...stayForm, assigned_driver: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <label className="flex min-h-11 items-center gap-2 text-slate-700 dark:text-slate-300">
-                    <input type="checkbox" checked={stayForm.needs_airport_transfer} onChange={(event) => setStayForm({ ...stayForm, needs_airport_transfer: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5]" />
-                    Airport pickup required
-                  </label>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="record-transportation" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Transportation requirements</label>
-                    <textarea id="record-transportation" rows={3} maxLength={1000} value={stayForm.transportation_requirements} onChange={(event) => setStayForm({ ...stayForm, transportation_requirements: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="record-comments" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Comments</label>
-                    <textarea id="record-comments" rows={4} maxLength={4000} value={stayForm.notes} onChange={(event) => setStayForm({ ...stayForm, notes: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={handleStaySave}
-                    className="inline-flex min-h-11 items-center rounded-lg bg-[#4C8BF5] px-4 py-2 text-[11px] font-semibold text-white hover:bg-[#3B7BE8] disabled:opacity-50 cursor-pointer"
-                  >
-                    Save customer details
-                  </button>
                 </div>
               </div>
 
