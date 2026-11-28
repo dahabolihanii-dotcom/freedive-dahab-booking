@@ -4,8 +4,17 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const isVercelDemoBuild = process.env.VERCEL_DEMO_BUILD === 'true';
+
   return {
     plugins: [react(), tailwindcss()],
+    // Vercel serves public/ from its CDN. The deploy script preserves the
+    // source assets there while Vite writes the built app directly into it.
+    publicDir: (isVercelDemoBuild ? false : 'public') as false | 'public',
+    build: {
+      outDir: isVercelDemoBuild ? 'public' : 'dist',
+      emptyOutDir: true,
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

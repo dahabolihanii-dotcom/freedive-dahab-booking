@@ -22,7 +22,9 @@ export function initializePublicDemoDatabase(): void {
     throw new Error('The public demo requires a dedicated DATA_DIR.');
   }
 
-  const instanceKey = process.env.PUBLIC_DEMO_INSTANCE_KEY;
+  // DEMO_INSTANCE_KEY avoids Vercel's PUBLIC_ framework prefix, which is
+  // reserved for values intentionally exposed to browser builds.
+  const instanceKey = process.env.DEMO_INSTANCE_KEY || process.env.PUBLIC_DEMO_INSTANCE_KEY;
   if (!instanceKey || Buffer.byteLength(instanceKey, 'utf8') < 32) {
     throw new Error('The public demo requires a generated instance key.');
   }

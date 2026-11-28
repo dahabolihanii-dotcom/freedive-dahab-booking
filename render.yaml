@@ -19,7 +19,7 @@ services:
         value: "true"
       - key: VITE_PUBLIC_DEMO_MODE
         value: "true"
-      - key: PUBLIC_DEMO_INSTANCE_KEY
+      - key: DEMO_INSTANCE_KEY
         generateValue: true
       - key: DATA_DIR
         value: /tmp/freedive-dahab-public-demo

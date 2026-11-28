@@ -1,6 +1,10 @@
 node_modules/
 build/
 dist/
+# Vercel's build writes the generated frontend into public/ for CDN delivery.
+/public/index.html
+/public/assets/*.js
+/public/assets/*.css
 coverage/
 .DS_Store
 *.log
