@@ -2,7 +2,7 @@ import { ErpDateTimePicker } from './ui/date-time-picker';
 import { ErpSelect } from './ui/erp-select';
 import { PhoneNumberInput } from './ui/phone-number-input';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, PosCatalogItem } from '../types';
+import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, InvoiceUpdateInput, PosCatalogItem } from '../types';
 import { Search, Plus, X, Check, ShieldCheck, Lock, UserRoundPlus, Pencil } from 'lucide-react';
 import { CustomerInvoiceDraft, CustomerInvoiceDraftPayload } from './CustomerInvoiceDraft';
 import { StudentRegistrationPage } from './StudentRegistrationPage';
@@ -70,6 +70,7 @@ interface StudentsCrmViewProps {
   onUpdateWaiver: (studentId: string, signed: boolean, notes?: string) => Promise<void>;
   onUpdateMedicalClearance: (studentId: string, status: MedicalClearanceStatus) => Promise<void>;
   onUpdateStay: (studentId: string, details: CustomerRecordUpdate) => Promise<void>;
+  onUpdateInvoice: (invoiceId: string, changes: InvoiceUpdateInput) => Promise<void>;
   onCreateInquiry: (inquiryData: any) => Promise<void>;
   onUpdateInquiryStatus: (inquiryId: string, status: string) => Promise<void>;
   lang: string;
@@ -90,6 +91,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   onUpdateWaiver,
   onUpdateMedicalClearance,
   onUpdateStay,
+  onUpdateInvoice,
   invoices,
   catalogItems,
   onCreateCustomerInvoice,
@@ -124,6 +126,8 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
     assigned_driver: '',
     notes: '',
   });
+  const [invoiceItemsForm, setInvoiceItemsForm] = useState<NonNullable<Invoice['items']>>([]);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [depositInvoiceId, setDepositInvoiceId] = useState<string | null>(null);
@@ -238,6 +242,11 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
       assigned_driver: student.assigned_driver ?? '',
       notes: student.notes ?? '',
     });
+    const latestInvoice = invoices
+      .filter((invoice) => invoice.student_id === student.id && invoice.status !== 'cancelled')
+      .sort((a, b) => b.issue_date.localeCompare(a.issue_date))[0];
+    setEditingInvoiceId(latestInvoice?.id ?? null);
+    setInvoiceItemsForm((latestInvoice?.items ?? []).map((item) => ({ ...item })));
   };
 
   const handleStaySave = async (student: Student) => {
@@ -256,6 +265,41 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
     setInlineSavingId(student.id);
     setInlineError(null);
     try {
+      const customerInvoices = invoices
+        .filter((invoice) => invoice.student_id === student.id && invoice.status !== 'cancelled')
+        .sort((a, b) => b.issue_date.localeCompare(a.issue_date));
+      const latestInvoice = customerInvoices[0];
+      if (latestInvoice && editingInvoiceId === latestInvoice.id && ['owner', 'finance'].includes(userRole)) {
+        const items = invoiceItemsForm.map((item) => ({
+          category: item.category || 'other',
+          description: item.description.trim(),
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+          check_in_date: item.category === 'accommodation' ? (stayForm.arrival_date || item.check_in_date || undefined) : (item.check_in_date || undefined),
+          check_out_date: item.category === 'accommodation' ? (stayForm.departure_date || item.check_out_date || undefined) : (item.check_out_date || undefined),
+          service_start_date: item.service_start_date || null,
+        }));
+        if (items.some((item) => !item.description)) {
+          setInlineError({ studentId: student.id, message: 'Each invoice item needs a description.' });
+          return;
+        }
+        const originalItems = (latestInvoice.items ?? []).map((item) => ({
+          category: item.category || 'other', description: item.description, quantity: item.quantity,
+          unit_price: item.unit_price,
+          check_in_date: item.category === 'accommodation' ? (stayForm.arrival_date || item.check_in_date || undefined) : (item.check_in_date || undefined),
+          check_out_date: item.category === 'accommodation' ? (stayForm.departure_date || item.check_out_date || undefined) : (item.check_out_date || undefined),
+          service_start_date: item.service_start_date || null,
+        }));
+        if (JSON.stringify(items) !== JSON.stringify(originalItems)) {
+          await onUpdateInvoice(latestInvoice.id, {
+            issue_date: latestInvoice.issue_date,
+            due_date: latestInvoice.due_date,
+            tax_rate: latestInvoice.tax_rate,
+            notes: latestInvoice.notes ?? '',
+            items,
+          });
+        }
+      }
       const details: CustomerRecordUpdate = {
         first_name: identityForm.first_name.trim(),
         last_name: identityForm.last_name.trim(),
@@ -449,9 +493,17 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                             </div>
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => onOpenInvoice(invoice)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => <li key={item.id} className="max-w-[240px]" title={`${item.description} · Qty ${item.quantity}`}><span className="block truncate">{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span><span className="block text-[10px] text-slate-400">{item.service_start_date ? formatShortDate(item.service_start_date) : 'Start date not set'}</span></li>)}</ul></div>)}</div> : <span className="text-slate-400">—</span>}
+                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => onOpenInvoice(invoice)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => {
+                              const itemIndex = (invoice.items ?? []).findIndex((candidate) => candidate.id === item.id);
+                              const canEditItem = isEditing && invoice.id === editingInvoiceId && ['owner', 'finance'].includes(userRole);
+                              const draftItem = canEditItem ? invoiceItemsForm[itemIndex] : item;
+                              return <li key={item.id ?? `${invoice.id}-${itemIndex}`} className="max-w-[240px]" title={`${item.description} · Qty ${item.quantity}`}>
+                                {canEditItem && draftItem ? <><label className="sr-only" htmlFor={`invoice-item-description-${invoice.id}-${itemIndex}`}>Description for item {itemIndex + 1}</label><input id={`invoice-item-description-${invoice.id}-${itemIndex}`} maxLength={300} className={rowInputClass} value={draftItem.description} onChange={(event) => setInvoiceItemsForm((current) => current.map((entry, index) => index === itemIndex ? { ...entry, description: event.target.value } : entry))} /><div className="mt-1 grid grid-cols-2 gap-1"><label className="sr-only" htmlFor={`invoice-item-quantity-${invoice.id}-${itemIndex}`}>Quantity for item {itemIndex + 1}</label><input id={`invoice-item-quantity-${invoice.id}-${itemIndex}`} type="number" min="1" step="1" disabled={draftItem.category === 'accommodation'} className={`${rowInputClass} disabled:opacity-60`} value={draftItem.quantity} onChange={(event) => setInvoiceItemsForm((current) => current.map((entry, index) => index === itemIndex ? { ...entry, quantity: Math.max(1, Number(event.target.value) || 1) } : entry))} /><label className="sr-only" htmlFor={`invoice-item-price-${invoice.id}-${itemIndex}`}>Unit price for item {itemIndex + 1}</label><input id={`invoice-item-price-${invoice.id}-${itemIndex}`} type="number" min="0" step="0.01" className={rowInputClass} value={draftItem.unit_price} onChange={(event) => setInvoiceItemsForm((current) => current.map((entry, index) => index === itemIndex ? { ...entry, unit_price: Math.max(0, Number(event.target.value) || 0) } : entry))} /></div></> : <span className="block truncate">{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span>}
+                                {!canEditItem && <span className="block text-[10px] text-slate-400">{item.service_start_date ? formatShortDate(item.service_start_date) : 'Start date not set'}</span>}
+                              </li>;
+                            })}</ul></div>)}</div> : <span className="text-slate-400">—</span>}
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatShortDate(invoiceStartDate)}</td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{isEditing && latestInvoice && editingInvoiceId === latestInvoice.id && ['owner', 'finance'].includes(userRole) ? <div className="min-w-36 space-y-1">{invoiceItemsForm.map((item, index) => <label key={item.id ?? `start-${index}`} className="block"><span className="sr-only">Start date for {item.description}</span><ErpDateTimePicker id={`invoice-start-${latestInvoice.id}-${index}`} type="date" value={item.service_start_date || ''} onChange={(event) => setInvoiceItemsForm((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, service_start_date: event.target.value || null } : entry))} className={rowInputClass} /></label>)}</div> : formatShortDate(invoiceStartDate)}</td>
                           <td className="py-3.5 px-4">
                             {isEditing && <label className="mb-2 flex min-h-8 items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-200"><input type="checkbox" checked={stayForm.needs_accommodation} onChange={(event) => setStayForm({ ...stayForm, needs_accommodation: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-blue-600 focus-visible:ring-blue-500" />Accommodation required</label>}
                             {needsAccommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(isEditing ? stayForm.arrival_date : student.arrival_date)} → {formatShortDate(isEditing ? stayForm.departure_date : student.departure_date)}</div></> : !isEditing && <span className="text-slate-400">No</span>}

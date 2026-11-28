@@ -626,6 +626,12 @@ export default function App() {
                     body: JSON.stringify(details),
                   });
                 }}
+                onUpdateInvoice={async (invoiceId: string, changes: InvoiceUpdateInput) => {
+                  await apiRequest(`/api/finance/invoices/${invoiceId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(changes),
+                  });
+                }}
                 onUpdateValidation={async (id, values) => {
                   await apiRequest(`/api/students/${id}`, {
                     method: 'PATCH',
