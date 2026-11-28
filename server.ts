@@ -65,10 +65,13 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     // In production mode, serve built static assets
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    // The Vercel build writes Vite output to `public/` so the deployment can
+    // serve those assets alongside the Express function. Local production
+    // builds continue to use `dist/`.
+    const clientBuildPath = path.resolve(__dirname, process.env.VERCEL ? 'public' : 'dist');
+    app.use(express.static(clientBuildPath));
     app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
+      res.sendFile(path.resolve(clientBuildPath, 'index.html'));
     });
   }
 
