@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: freedive-dahab-client-demo
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: public-demo
+    buildCommand: npm ci --legacy-peer-deps && npm run typecheck && npm test && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_DEMO_LOGIN
+        value: "false"
+      - key: VITE_ALLOW_DEMO_LOGIN
+        value: "false"
+      - key: PUBLIC_DEMO_MODE
+        value: "true"
+      - key: VITE_PUBLIC_DEMO_MODE
+        value: "true"
+      - key: PUBLIC_DEMO_INSTANCE_KEY
+        generateValue: true
+      - key: DATA_DIR
+        value: /tmp/freedive-dahab-public-demo
