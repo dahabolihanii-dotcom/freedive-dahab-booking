@@ -17,7 +17,6 @@ import {
 import { apiRequest } from '../api';
 import { NavTab } from './Navigation';
 import { getFinanceCounterpartyActivity, getFinancePeriodSummary, getInvoiceServiceMix, InvoiceServiceGroup } from '../utils/financeAnalytics';
-import { getTodayActivityCapacity } from '../utils/dashboardAnalytics';
 import MetricTrendChart, { type MetricRange, type MetricSeries } from './ui/metric-switcher-trend-chart';
 
 interface DashboardViewProps {
@@ -248,18 +247,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [inquiries],
   );
   const lowStock = equipment.filter((item) => item.quantity_available <= item.low_stock_threshold);
-  const todayActivityCapacity = useMemo(
-    () => getTodayActivityCapacity(activities, today),
-    [activities, today],
-  );
-  const capacityProgress = todayActivityCapacity.totalSlots
-    ? todayActivityCapacity.remainingSlots / todayActivityCapacity.totalSlots
-    : 0;
-  const capacityColor = capacityProgress > 0.5
-    ? '#059669'
-    : capacityProgress > 0
-      ? '#CA8A04'
-      : '#DC2626';
   const financeActivity = useMemo<FinanceActivityItem[]>(() => {
     if (!canSeeFinance) return [];
     const entries: FinanceActivityItem[] = [
@@ -460,55 +447,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
       </header>
-
-      <section
-        aria-labelledby="dashboard-todays-capacity-title"
-        className="erp-card erp-card--nimvelo flex flex-col gap-5 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:flex-row sm:items-center sm:gap-6 sm:p-6"
-      >
-        <div className="relative h-24 w-24 shrink-0 self-center sm:self-auto">
-          <svg
-            viewBox="0 0 100 100"
-            className="h-full w-full -rotate-90"
-            role="img"
-            aria-label={`${todayActivityCapacity.remainingSlots} of ${todayActivityCapacity.totalSlots} student slots remaining today`}
-          >
-            <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="8" className="text-slate-200 dark:text-slate-700" />
-            {todayActivityCapacity.totalSlots > 0 && (
-              <circle
-                cx="50"
-                cy="50"
-                r="42"
-                fill="none"
-                stroke={capacityColor}
-                strokeWidth="8"
-                strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * 42 * capacityProgress} ${2 * Math.PI * 42}`}
-              />
-            )}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center" aria-hidden="true">
-            <span className="text-2xl font-extrabold leading-none tabular-nums text-[#28334E] dark:text-white">
-              {todayActivityCapacity.remainingSlots}
-            </span>
-            <span className="mt-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300">left</span>
-          </div>
-        </div>
-        <div className="min-w-0 flex-1 text-center sm:text-left">
-          <h2 id="dashboard-todays-capacity-title" className="text-lg font-bold text-[#28334E] dark:text-white">Today&apos;s Capacity</h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {todayActivityCapacity.activities === 0
-              ? 'No activities scheduled today.'
-              : `${todayActivityCapacity.remainingSlots} student ${todayActivityCapacity.remainingSlots === 1 ? 'slot' : 'slots'} remaining out of ${todayActivityCapacity.totalSlots} across ${todayActivityCapacity.activities} ${todayActivityCapacity.activities === 1 ? 'activity' : 'activities'}.`}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('daily_ops')}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 self-stretch rounded-lg px-3 text-sm font-semibold text-[#3069C4] hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:text-blue-300 dark:hover:bg-slate-800 sm:self-center"
-        >
-          View today&apos;s activities <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </section>
 
       {canSeeFinance && (
         <section aria-labelledby="dashboard-cash-title" className="erp-card erp-card--dashboard-moss space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">

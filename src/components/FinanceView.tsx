@@ -158,8 +158,6 @@ const requestCatalog: Record<RequestCategory, RequestCatalogItem[]> = {
 interface FinanceViewProps {
   initialTab?: 'requests' | 'income' | 'expenses' | 'invoices' | 'history' | 'movements';
   invoices: Invoice[];
-  invoiceToOpen?: Invoice | null;
-  onInvoiceOpenHandled?: () => void;
   customerRequests: CustomerRequest[];
   expenses: Expense[];
   students: Student[];
@@ -177,8 +175,6 @@ interface FinanceViewProps {
 export const FinanceView: React.FC<FinanceViewProps> = ({
   initialTab,
   invoices,
-  invoiceToOpen,
-  onInvoiceOpenHandled,
   customerRequests,
   expenses,
   students,
@@ -1000,16 +996,6 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const openBill = (invoice: Invoice, requestId = getRequestId(invoice)) => {
     setSelectedBill({ invoice, requestId });
   };
-
-  useEffect(() => {
-    if (!invoiceToOpen) return;
-    setSelectedBill({
-      invoice: invoiceToOpen,
-      requestId: customerRequests.find((request) => request.id === invoiceToOpen.id)?.request_id,
-      sidePanel: true,
-    });
-    onInvoiceOpenHandled?.();
-  }, [invoiceToOpen]);
 
   const handleBillSave = async (invoiceId: string, changes: InvoiceUpdateInput) => {
     await onUpdateInvoice(invoiceId, changes);

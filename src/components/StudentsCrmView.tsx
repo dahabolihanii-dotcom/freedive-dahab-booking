@@ -6,6 +6,7 @@ import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, InvoiceU
 import { Search, Plus, X, Check, ShieldCheck, Lock, UserRoundPlus, Pencil } from 'lucide-react';
 import { CustomerInvoiceDraft, CustomerInvoiceDraftPayload } from './CustomerInvoiceDraft';
 import { StudentRegistrationPage } from './StudentRegistrationPage';
+import { InvoiceBillDialog } from './InvoiceBillDialog';
 
 const formatShortDate = (value?: string | null) =>
   value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—';
@@ -80,7 +81,6 @@ interface StudentsCrmViewProps {
   onRegisterStudent: (student: StudentRegistrationInput) => Promise<void>;
   onRecordDeposit: (invoice: Invoice, amount: number, paymentDate: string) => Promise<void>;
   onUpdateValidation: (studentId: string, values: { whatsapp_status?: Student['whatsapp_status']; transfer_status?: Student['transfer_status'] }) => Promise<void>;
-  onOpenInvoice: (invoice: Invoice) => void;
 }
 
 export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
@@ -98,7 +98,6 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   onRegisterStudent,
   onRecordDeposit,
   onUpdateValidation,
-  onOpenInvoice,
 }) => {
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -138,6 +137,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   const [validationSavingId, setValidationSavingId] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<{ studentId: string; message: string } | null>(null);
   const [invoiceCreated, setInvoiceCreated] = useState(false);
+  const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
 
   const isHealthAuthorized = ['owner', 'operations_manager', 'hr'].includes(userRole);
   const canEditWaiver = ['owner', 'operations_manager', 'front_desk_crm'].includes(userRole);
@@ -493,7 +493,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                             </div>
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => onOpenInvoice(invoice)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => {
+                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => setOpenInvoiceId(invoice.id)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => {
                               const itemIndex = (invoice.items ?? []).findIndex((candidate) => candidate.id === item.id);
                               const canEditItem = isEditing && invoice.id === editingInvoiceId && ['owner', 'finance'].includes(userRole);
                               const draftItem = canEditItem ? invoiceItemsForm[itemIndex] : item;
@@ -830,6 +830,24 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
           </div>
         </div>
       )}
+      {openInvoiceId && (() => {
+        const invoice = invoices.find((entry) => entry.id === openInvoiceId);
+        return invoice ? (
+          <InvoiceBillDialog
+            invoice={invoice}
+            requestId={invoice.customer_request_number || undefined}
+            sidePanel
+            userRole={userRole}
+            onClose={() => setOpenInvoiceId(null)}
+            onSave={async (invoiceId, changes) => {
+              await onUpdateInvoice(invoiceId, changes);
+              await onRefresh();
+            }}
+            onRecordPayment={() => undefined}
+            onAdjustPayment={() => undefined}
+          />
+        ) : null;
+      })()}
     </div>
   );
 };
