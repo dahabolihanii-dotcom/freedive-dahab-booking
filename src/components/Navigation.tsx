@@ -62,7 +62,7 @@ export const Navigation: React.FC<NavigationProps> = ({
     locked?: boolean;
     lockReason?: string;
   }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Daily Dashboard & Finance', icon: LayoutDashboard },
     { id: 'calendar', label: 'Google Calendar', icon: Calendar },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     {
