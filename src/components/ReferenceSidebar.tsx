@@ -65,7 +65,7 @@ export const ReferenceSidebar: React.FC<ReferenceSidebarProps> = ({
     { id: 'students_crm' as NavTab, label: 'Customers', icon: Users },
     {
       id: 'dashboard' as NavTab,
-      label: 'Daily Dashboard & Finance',
+      label: 'Dashboard',
       icon: BarChart3,
     },
     { id: 'calendar' as NavTab, label: 'Daily Planner', icon: CalendarIcon },
