@@ -64,15 +64,8 @@ export const ReferenceSidebar: React.FC<ReferenceSidebarProps> = ({
   const primaryNavItems = [
     { id: 'students_crm' as NavTab, label: 'Customers', icon: Users },
     {
-      id: 'finance' as NavTab,
-      label: 'Daily Finance',
-      icon: Receipt,
-      locked: !canAccessCustomerRequests,
-      lockReason: 'Owner, Finance & Front Desk only',
-    },
-    {
       id: 'dashboard' as NavTab,
-      label: 'Daily Dashboard',
+      label: 'Daily Dashboard & Finance',
       icon: BarChart3,
     },
     { id: 'calendar' as NavTab, label: 'Daily Planner', icon: CalendarIcon },

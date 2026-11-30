@@ -64,6 +64,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [dashboardSection, setDashboardSection] = useState<'overview' | 'finance'>('overview');
   const [lang, setLang] = useState<Language>('en');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const savedTheme = localStorage.getItem('fd_theme');
@@ -273,6 +274,9 @@ export default function App() {
       });
       setApiToken(res.token);
       setCurrentUser(res.user);
+      if (dashboardSection === 'finance' && !['owner', 'finance', 'front_desk_crm'].includes(targetRole)) {
+        setDashboardSection('overview');
+      }
 
       // Route away if current tab is restricted
       if (['finance', 'reports', 'payroll', 'audit', 'pos'].includes(activeTab)) {
@@ -294,7 +298,15 @@ export default function App() {
   };
 
   const handleTabChange = (tab: NavTab) => {
-    setActiveTab(tab);
+    if (tab === 'finance') {
+      if (currentUser && ['owner', 'finance', 'front_desk_crm'].includes(currentUser.role)) {
+        setActiveTab('dashboard');
+        setDashboardSection('finance');
+      }
+    } else {
+      setActiveTab(tab);
+      if (tab === 'dashboard') setDashboardSection('overview');
+    }
     setIsMobileSidebarOpen(false);
   };
 
@@ -346,7 +358,7 @@ export default function App() {
     if (modalType === 'student') setActiveTab('students_crm');
     if (modalType === 'inquiry') setActiveTab('students_crm');
     if (modalType === 'activity') setActiveTab('daily_ops');
-    if (modalType === 'invoice') setActiveTab('finance');
+    if (modalType === 'invoice') handleTabChange('finance');
     if (modalType === 'gear') setActiveTab('equipment');
   };
 
@@ -546,6 +558,12 @@ export default function App() {
 
         {/* Content Area */}
         <main className="flex-1 px-4 sm:px-8 py-4 space-y-6 max-w-7xl w-full mx-auto">
+          {activeTab === 'dashboard' && (
+            <nav aria-label="Daily dashboard and finance sections" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900">
+              <button type="button" aria-pressed={dashboardSection === 'overview'} onClick={() => setDashboardSection('overview')} className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${dashboardSection === 'overview' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>Dashboard</button>
+              <button type="button" aria-pressed={dashboardSection === 'finance'} disabled={!['owner', 'finance', 'front_desk_crm'].includes(currentUser.role)} title={!['owner', 'finance', 'front_desk_crm'].includes(currentUser.role) ? 'Owner, Finance & Front Desk only' : undefined} onClick={() => setDashboardSection('finance')} className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-45 ${dashboardSection === 'finance' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>Daily Finance</button>
+            </nav>
+          )}
           {publicDemoEnabled && (
             <aside role="note" className="rounded-2xl border border-sky-400/30 bg-sky-950/50 px-4 py-3 text-sm text-sky-100">
               <strong className="font-semibold">Public client demo · Synthetic data only.</strong>{' '}
@@ -553,7 +571,7 @@ export default function App() {
             </aside>
           )}
           <Suspense fallback={<div role="status" className="min-h-48 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" aria-label="Loading ERP page" />}>
-            {activeTab === 'dashboard' && (
+            {activeTab === 'dashboard' && dashboardSection === 'overview' && (
               <DashboardView
                 currentUser={currentUser}
                 sessions={sessions}
@@ -763,7 +781,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'finance' && (
+            {activeTab === 'dashboard' && dashboardSection === 'finance' && (
               <FinanceView
                 key="finance"
                 invoices={invoices}
